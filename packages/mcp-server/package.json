@@ -15,11 +15,11 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "tsx": "^4.22.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }

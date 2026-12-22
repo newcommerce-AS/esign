@@ -12,7 +12,7 @@ vi.mock("@/lib/db/client", () => ({
 import { rateLimit } from "@/lib/rate-limit/db";
 import { db } from "@/lib/db/client";
 
-const mockDb = db as {
+const mockDb = db as unknown as {
   select: ReturnType<typeof vi.fn>;
   insert: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
