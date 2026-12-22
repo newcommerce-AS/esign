@@ -12,7 +12,6 @@ interface Signer { name: string; email: string; phone: string; }
 type FormState = "idle" | "submitting" | "success" | "rate_limited" | "api_error" | "validation_error" | "sms_not_configured";
 
 interface SuccessData {
-  confirm_url: string;
   sender_lookup_token?: string;
   id?: string;
 }
@@ -95,13 +94,6 @@ export function CreateForm() {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span style={{ fontSize: 12.5, color: "var(--fg-faint)", fontFamily: "var(--font-mono)", textTransform: "uppercase", letterSpacing: 0.6 }}>Sendt til</span>
             <MonoChip copyable size="lg" full style={{ width: "100%" }}>{senderEmail}</MonoChip>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: 12.5, color: "var(--fg-faint)", fontFamily: "var(--font-mono)", textTransform: "uppercase", letterSpacing: 0.6 }}>
-              confirm_url <span style={{ color: "var(--fg-muted)", textTransform: "none", letterSpacing: 0 }}>— for agent / CLI</span>
-            </span>
-            <MonoChip copyable size="lg" full style={{ width: "100%" }}>{result.confirm_url}</MonoChip>
           </div>
 
           {result.sender_lookup_token && (

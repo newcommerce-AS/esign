@@ -4,7 +4,13 @@ import type { ReactElement } from "react";
 import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
-const FROM = process.env.RESEND_FROM_ADDRESS ?? "no-reply@localhost";
+// A bare address shows as "no-reply" in the inbox. Give it a name, unless the
+// setting already has one.
+export function withDisplayName(address: string): string {
+  return address.includes("<") ? address : `esign <${address}>`;
+}
+
+const FROM = withDisplayName(process.env.RESEND_FROM_ADDRESS ?? "no-reply@localhost");
 
 function devMode() {
   return !process.env.RESEND_API_KEY;
@@ -28,6 +34,7 @@ export async function sendEmail(opts: {
   to: string;
   subject: string;
   react: ReactElement;
+  replyTo?: string;
   attachments?: { filename: string; content: Buffer }[];
 }): Promise<SendEmailResult> {
   const html = await render(opts.react);
@@ -52,6 +59,7 @@ export async function sendEmail(opts: {
       to: opts.to,
       subject: opts.subject,
       html,
+      replyTo: opts.replyTo,
       attachments: opts.attachments,
     }));
   } catch (e) {

@@ -6,6 +6,7 @@ import { deleteBlob } from "@/lib/storage/blob";
 import { logAudit } from "@/lib/audit/log";
 import { sendEmail } from "@/lib/email/resend-client";
 import { CompletionEmail } from "@/lib/email/templates/completion";
+import { findSharedLinkTimes } from "@/lib/services/shared-link";
 import { fireWebhook } from "@/lib/webhook/fire";
 
 export async function completeIfDone(signingRequestId: string): Promise<boolean> {
@@ -23,6 +24,7 @@ export async function completeIfDone(signingRequestId: string): Promise<boolean>
 
   const [doc] = await db.select().from(documents).where(eq(documents.signingRequestId, signingRequestId));
   const originalRendered = await fetch(doc.renderedPdfBlobUrl).then((r) => r.arrayBuffer()).then((b) => Buffer.from(b));
+  const sharedLinks = await findSharedLinkTimes(signingRequestId, claimed.senderEmail, sgs);
   // Build final PDF in memory only — do NOT upload to blob storage.
   const finalPdf = await finalizeSignedPdf(originalRendered, {
     documentId: doc.id, documentSha256: doc.renderedPdfSha256,
@@ -35,13 +37,14 @@ export async function completeIfDone(signingRequestId: string): Promise<boolean>
       signedAt: s.signedAt!, signedIp: s.signedIp ?? "unknown", userAgent: s.signedUserAgent ?? "",
       emailVerifiedAt: s.emailVerifiedAt!, smsVerifiedAt: s.smsVerifiedAt,
       consentText: s.consentText!, signTokenHash: s.signTokenHash,
+      senderGotLinkAt: sharedLinks.get(s.id) ?? null,
     })),
   });
   await logAudit({ signingRequestId, eventType: "completed" });
   const recipients = [{ name: "avsender", email: claimed.senderEmail }, ...sgs.map((s) => ({ name: s.name, email: s.email }))];
   const allSignerNames = sgs.map((s) => s.name);
   await Promise.all(recipients.map((r) => sendEmail({
-    to: r.email, subject: `Signert: ${doc.originalFilename}`,
+    to: r.email, replyTo: claimed.senderEmail, subject: `Signert: ${doc.originalFilename}`,
     react: CompletionEmail({ recipientName: r.name, documentName: doc.originalFilename, allSigners: allSignerNames }),
     attachments: [{ filename: `signed-${doc.originalFilename.replace(/\.[^.]+$/, "")}.pdf`, content: finalPdf }],
   })));

@@ -2,7 +2,7 @@ import { api, type CreateInput } from "../api-client.js";
 
 export const createSigningRequestTool = {
   name: "create_signing_request",
-  description: "Create a new signing request. Returns confirm_url (where the sender reviews the document and clicks Bekreft), confirm_api_url + a confirm_token an agent can pass to confirm_signing_request to release the invitation emails programmatically, and a sender_lookup_token for later status queries. No invitations go out until the request is confirmed.",
+  description: "Create a new signing request. The sender gets an email with a link to review the document and click Bekreft. No invitations go out before that, and only the sender can do it. Returns the id and a sender_lookup_token for later status queries.",
   inputSchema: {
     type: "object",
     properties: {

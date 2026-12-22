@@ -3,6 +3,7 @@ import { initDb, db } from "@/lib/db/client";
 import { auditEvents, signers } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { createSigningRequest } from "@/lib/services/create-request";
+import { findSharedLinkTimes } from "@/lib/services/shared-link";
 import { getSignerLink } from "@/lib/services/get-signer-link";
 
 const BASE = "http://localhost:3000";
@@ -86,5 +87,36 @@ describe("getSignerLink", () => {
       baseUrl: BASE,
     });
     expect(result).toEqual({ ok: false, reason: "not_found" });
+  });
+});
+
+describe("findSharedLinkTimes", () => {
+  const get = async (made: Awaited<ReturnType<typeof create>>) =>
+    getSignerLink({ signingRequestId: made.id, signerId: made.signers[0].id, lookupToken: made.sender_lookup_token, baseUrl: BASE });
+  const signer = (made: Awaited<ReturnType<typeof create>>, signedAt: Date) => ({ id: made.signers[0].id, email: made.signers[0].email, signedAt });
+  const later = () => new Date(Date.now() + 60_000);
+
+  it("is empty when the sender did not get the link", async () => {
+    const made = await create();
+    expect((await findSharedLinkTimes(made.id, "ole@newcommerce.no", [signer(made, later())])).size).toBe(0);
+  });
+
+  it("has the signer when the sender got the link before the signature", async () => {
+    const made = await create();
+    await get(made);
+    expect((await findSharedLinkTimes(made.id, "ole@newcommerce.no", [signer(made, later())])).get(made.signers[0].id)).toBeInstanceOf(Date);
+  });
+
+  it("leaves out a link that the sender got after the signature", async () => {
+    const made = await create();
+    const signedAt = new Date(Date.now() - 60_000);
+    await get(made);
+    expect((await findSharedLinkTimes(made.id, "ole@newcommerce.no", [signer(made, signedAt)])).size).toBe(0);
+  });
+
+  it("leaves out a signer who is the sender", async () => {
+    const made = await create();
+    await get(made);
+    expect((await findSharedLinkTimes(made.id, "Simon.Olsson@cblys.no", [signer(made, later())])).size).toBe(0);
   });
 });

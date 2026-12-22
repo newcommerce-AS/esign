@@ -34,6 +34,9 @@ export async function POST(req: NextRequest) {
     if (e instanceof Error && e.message === "SMS_NOT_CONFIGURED") {
       return apiError("SMS_NOT_CONFIGURED", "SMS-verifisering er ikke konfigurert på denne instansen. Fjern telefonnummer fra signantene og prøv igjen.", 400);
     }
+    if (e instanceof Error && e.message === "CONFIRM_MAIL_FAILED") {
+      return apiError("CONFIRM_MAIL_FAILED", "Bekreftelsen kunne ikke sendes til avsenderens e-postadresse. Oppdraget er ikke opprettet. Kontroller adressen og prøv igjen.", 502);
+    }
     console.error("create-request failed", e);
     return apiError("INTERNAL_ERROR", "Failed to create signing request", 500);
   }

@@ -6,6 +6,8 @@ export interface SignerCert {
   signedAt: Date; signedIp: string; userAgent: string;
   emailVerifiedAt: Date; smsVerifiedAt: Date | null;
   consentText: string; signTokenHash: string;
+  /** When the sender got this signer's link before the signature. Then the opened link does not prove the mailbox. */
+  senderGotLinkAt?: Date | null;
 }
 export interface CertInput {
   documentId: string;
@@ -46,7 +48,13 @@ export async function buildAuditAppendix(cert: CertInput): Promise<Uint8Array> {
   for (const s of cert.signers) {
     draw(`Signer ${s.index} of ${s.total}: ${s.name} <${s.email}>`, { bold: true });
     draw(`  Signed:          ${s.signedAt.toISOString()} from IP ${s.signedIp}`);
-    draw(`  Email verified:  ${s.emailVerifiedAt.toISOString()} (clicked unique token)`);
+    if (s.senderGotLinkAt) {
+      draw(`  Link opened:     ${s.emailVerifiedAt.toISOString()} (unique token)`);
+      draw(`  Email verified:  no. The sender also got this link, ${s.senderGotLinkAt.toISOString()},`);
+      draw("                   and may have given it to the signer in another way.");
+    } else {
+      draw(`  Email verified:  ${s.emailVerifiedAt.toISOString()} (clicked unique token)`);
+    }
     draw(`  SMS verified:    ${s.smsVerifiedAt ? `${s.smsVerifiedAt.toISOString()} on ${s.phone}` : "not required"}`);
     draw(`  User agent:      ${s.userAgent.slice(0, 100)}`);
     draw(`  Consent text:    "${s.consentText}"`);

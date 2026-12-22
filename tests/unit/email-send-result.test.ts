@@ -17,11 +17,18 @@ vi.mock("@/lib/email/resend-client", async (orig) => {
   };
 });
 
-import { toSendResult } from "@/lib/email/resend-client";
-import { initDb } from "@/lib/db/client";
+import { toSendResult, withDisplayName, sendEmail } from "@/lib/email/resend-client";
+import { db, initDb } from "@/lib/db/client";
+import { signingRequests } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { createSigningRequest } from "@/lib/services/create-request";
 import { confirmSender } from "@/lib/services/confirm-sender";
 import { getInviteEmailStatus } from "@/lib/services/invite-email-status";
+
+async function confirmTokenOf(id: string) {
+  const [r] = await db.select().from(signingRequests).where(eq(signingRequests.id, id));
+  return r.senderConfirmToken;
+}
 
 const BASE = "http://localhost:3000";
 
@@ -62,7 +69,7 @@ describe("confirmSender invite mail", () => {
       "0.0.0.0",
       BASE,
     );
-    const token = new URL(made.confirm_url).pathname.split("/").filter(Boolean).pop()!;
+    const token = await confirmTokenOf(made.id);
 
     const c = await confirmSender(token, BASE);
     expect(c.ok).toBe(true);
@@ -72,5 +79,42 @@ describe("confirmSender invite mail", () => {
     const refused = made.signers.find((s) => s.email === "refused@example.com")!;
     expect(status.get(ole.id)).toMatchObject({ status: "sent", provider_id: "resend-ole@newcommerce.no", error: null });
     expect(status.get(refused.id)).toMatchObject({ status: "failed", provider_id: null, error: "validation_error: recipient is on the suppression list" });
+  });
+});
+
+describe("createSigningRequest confirm mail", () => {
+  const input = (sender_email: string) => ({
+    sender_email,
+    sender_name: undefined,
+    document: { filename: "Avtale.txt", format: "text" as const, content_base64: Buffer.from("Innhold").toString("base64") },
+    signers: [{ name: "Kari", email: "kari@example.com" }],
+    expires_in_days: 30,
+    webhook_url: undefined,
+    metadata: undefined,
+  });
+
+  it("does not give the confirm link or token to the caller", async () => {
+    const made = await createSigningRequest(input("ole@newcommerce.no"), "0.0.0.0", BASE);
+    expect(JSON.stringify(made)).not.toContain(await confirmTokenOf(made.id));
+  });
+
+  it("removes the request and fails when the confirm mail is refused", async () => {
+    await expect(createSigningRequest(input("refused@example.org"), "0.0.0.0", BASE)).rejects.toThrow("CONFIRM_MAIL_FAILED");
+    const rows = await db.select().from(signingRequests).where(eq(signingRequests.senderEmail, "refused@example.org"));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("lets a signer answer the invite to the sender", async () => {
+    const made = await createSigningRequest(input("ole@newcommerce.no"), "0.0.0.0", BASE);
+    vi.mocked(sendEmail).mockClear();
+    await confirmSender(await confirmTokenOf(made.id), BASE);
+    expect(vi.mocked(sendEmail).mock.calls[0][0]).toMatchObject({ to: "kari@example.com", replyTo: "ole@newcommerce.no" });
+  });
+});
+
+describe("withDisplayName", () => {
+  it("names a bare address and keeps a name that is there", () => {
+    expect(withDisplayName("no-reply@example.com")).toBe("esign <no-reply@example.com>");
+    expect(withDisplayName("Acme <a@example.com>")).toBe("Acme <a@example.com>");
   });
 });

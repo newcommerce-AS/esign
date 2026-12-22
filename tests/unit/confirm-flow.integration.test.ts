@@ -12,6 +12,11 @@ import { getConfirmView } from "@/lib/services/confirm-view";
 // and confirmSender's status-driven branching (incl. the terminal-after-confirm
 // case that a timestamp-only check would mishandle).
 
+async function confirmTokenOf(id: string) {
+  const [r] = await db.select().from(signingRequests).where(eq(signingRequests.id, id));
+  return r.senderConfirmToken;
+}
+
 const BASE = "http://localhost:3000";
 
 async function create(opts: { senderEmail: string; signers: { name: string; email: string }[] }) {
@@ -28,7 +33,7 @@ async function create(opts: { senderEmail: string; signers: { name: string; emai
     "0.0.0.0",
     BASE,
   );
-  const token = new URL(made.confirm_url).pathname.split("/").filter(Boolean).pop()!;
+  const token = await confirmTokenOf(made.id);
   return { id: made.id, token };
 }
 
