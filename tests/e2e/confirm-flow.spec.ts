@@ -1,11 +1,12 @@
 import { test, expect, request } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
-import { confirmTokenFromUrl } from "./helpers";
+import { confirmTokenFromDevMail } from "./helpers";
 
 // These tests are API-only (no in-process DB access), so they run against any
 // running instance — including a local PGlite server via E2E_BASE_URL.
 // Senders use @newcommerce.no (a trusted domain) to bypass the create rate-limit.
 
+const uniqueSender = () => `e2e-${crypto.randomUUID()}@newcommerce.no`;
 const txt = (s: string) => Buffer.from(s).toString("base64");
 
 async function create(api: APIRequestContext, opts: { senderEmail: string; signers: { name: string; email: string }[] }) {
@@ -17,13 +18,17 @@ async function create(api: APIRequestContext, opts: { senderEmail: string; signe
     },
   });
   expect(res.ok()).toBeTruthy();
-  return res.json();
+  const body = await res.json();
+  // The caller must never get the confirm link: it is proof of the mailbox.
+  expect(JSON.stringify(body)).not.toContain("confirm/");
+  return body;
 }
 
 test("a plain GET on the confirm link does NOT confirm (no mutation)", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
-  const body = await create(api, { senderEmail: "ole@newcommerce.no", signers: [{ name: "Sig", email: "sig+gate@example.com" }] });
-  const token = confirmTokenFromUrl(body.confirm_url);
+  const sender = uniqueSender();
+  const body = await create(api, { senderEmail: sender, signers: [{ name: "Sig", email: "sig+gate@example.com" }] });
+  const token = confirmTokenFromDevMail(sender);
 
   // Simulate an email scanner / link prefetcher opening the page.
   const preview = await api.get(`/confirm/${token}`);
@@ -38,8 +43,9 @@ test("a plain GET on the confirm link does NOT confirm (no mutation)", async ({ 
 
 test("POST confirm is idempotent (double-click / agent retry)", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
-  const body = await create(api, { senderEmail: "ole@newcommerce.no", signers: [{ name: "Sig", email: "sig+idem@example.com" }] });
-  const token = confirmTokenFromUrl(body.confirm_url);
+  const sender = uniqueSender();
+  const body = await create(api, { senderEmail: sender, signers: [{ name: "Sig", email: "sig+idem@example.com" }] });
+  const token = confirmTokenFromDevMail(sender);
 
   const r1 = await api.post(`/api/v1/confirm/${token}`);
   const r2 = await api.post(`/api/v1/confirm/${token}`);
@@ -50,8 +56,9 @@ test("POST confirm is idempotent (double-click / agent retry)", async ({ baseURL
 
 test("confirm redirects the sender to their own signing page when sender is a signer", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
-  const body = await create(api, { senderEmail: "self@newcommerce.no", signers: [{ name: "Self", email: "self@newcommerce.no" }] });
-  const token = confirmTokenFromUrl(body.confirm_url);
+  const sender = uniqueSender();
+  const body = await create(api, { senderEmail: sender, signers: [{ name: "Self", email: sender }] });
+  const token = confirmTokenFromDevMail(sender);
 
   const r = await api.post(`/api/v1/confirm/${token}`);
   const j = await r.json();
@@ -61,8 +68,9 @@ test("confirm redirects the sender to their own signing page when sender is a si
 
 test("confirm redirects to the status page when the sender is not a signer", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
-  const body = await create(api, { senderEmail: "boss@newcommerce.no", signers: [{ name: "Other", email: "other+ns@example.com" }] });
-  const token = confirmTokenFromUrl(body.confirm_url);
+  const sender = uniqueSender();
+  const body = await create(api, { senderEmail: sender, signers: [{ name: "Other", email: "other+ns@example.com" }] });
+  const token = confirmTokenFromDevMail(sender);
 
   const r = await api.post(`/api/v1/confirm/${token}`);
   const j = await r.json();
@@ -72,8 +80,9 @@ test("confirm redirects to the status page when the sender is not a signer", asy
 
 test("confirm document endpoint streams the PDF as an attachment", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
-  const body = await create(api, { senderEmail: "ole@newcommerce.no", signers: [{ name: "Sig", email: "sig+doc@example.com" }] });
-  const token = confirmTokenFromUrl(body.confirm_url);
+  const sender = uniqueSender();
+  const body = await create(api, { senderEmail: sender, signers: [{ name: "Sig", email: "sig+doc@example.com" }] });
+  const token = confirmTokenFromDevMail(sender);
 
   const res = await api.get(`/api/v1/confirm/${token}/document`);
   expect(res.status()).toBe(200);

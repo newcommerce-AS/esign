@@ -8,13 +8,13 @@ import { renderMarkdownToPdf } from "@/lib/pdf/render-markdown";
 import { logAudit } from "@/lib/audit/log";
 import { sendEmail } from "@/lib/email/resend-client";
 import { SenderConfirmEmail } from "@/lib/email/templates/sender-confirm";
+import { deleteBlob } from "@/lib/storage/blob";
+import { eq } from "drizzle-orm";
 import type { CreateSigningRequestInput } from "@/lib/validation";
 
 export interface CreateSigningRequestResult {
   id: string;
   status: "awaiting_sender_confirm";
-  confirm_url: string;
-  confirm_api_url: string;
   sender_lookup_token: string;
   webhook_secret: string | null;
   expires_at: string;
@@ -57,10 +57,17 @@ export async function createSigningRequest(input: CreateSigningRequestInput, sen
   })).returning();
   await logAudit({ signingRequestId: requestId, eventType: "request_created", payload: { signerCount: input.signers.length }, ip: senderIp });
   const confirmUrl = `${baseUrl}/confirm/${senderConfirmToken}`;
-  const confirmApiUrl = `${baseUrl}/api/v1/confirm/${senderConfirmToken}`;
-  await sendEmail({ to: input.sender_email, subject: "Bekreft signeringsoppdrag", react: SenderConfirmEmail({ confirmUrl, signerNames: input.signers.map((s) => s.name) }) });
+  // The confirm link goes to the sender's mailbox and nowhere else: to open it
+  // is what proves that the sender owns the address. So the link is never in
+  // the return value, and a request whose mail was refused cannot be used.
+  const sent = await sendEmail({ to: input.sender_email, subject: "Bekreft signeringsoppdrag", react: SenderConfirmEmail({ confirmUrl, signerNames: input.signers.map((s) => s.name) }) });
+  if (!sent.ok) {
+    await Promise.all([originalUrl, renderedUrl].map((u) => deleteBlob(u).catch(() => {})));
+    await db.delete(signingRequests).where(eq(signingRequests.id, requestId));
+    throw new Error("CONFIRM_MAIL_FAILED");
+  }
   return {
-    id: requestId, status: "awaiting_sender_confirm", confirm_url: confirmUrl, confirm_api_url: confirmApiUrl,
+    id: requestId, status: "awaiting_sender_confirm",
     sender_lookup_token: senderLookupToken, webhook_secret: webhookSecret,
     expires_at: expiresAt.toISOString(),
     signers: signerRows.map((s) => ({ id: s.id, name: s.name, email: s.email, status: s.status })),

@@ -32,7 +32,7 @@ pnpm install
 pnpm dev
 ```
 
-Visit http://localhost:3000, create a signing request with your own email as the sender and any two as signers, then open `.dev-mail/` to find the confirmation link and click it (or copy the `confirm_url` directly from the JSON response). Each signer's invite link is also in `.dev-mail/`.
+Visit http://localhost:3000, create a signing request with your own email as the sender and any two as signers, then open `.dev-mail/` to find the confirmation link and click it. Each signer's invite link is also in `.dev-mail/`.
 
 ## License
 

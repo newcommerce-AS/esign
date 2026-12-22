@@ -27,7 +27,7 @@ export async function confirmSender(token: string, baseUrl: string): Promise<Con
     const sgs = await db.select().from(signers).where(eq(signers.signingRequestId, req.id));
     await Promise.all(sgs.map(async (s) => {
       const signUrl = `${baseUrl}/sign/${s.signToken}`;
-      const sent = await sendEmail({ to: s.email, subject: `Du har et dokument til signering: ${doc.originalFilename}`, react: SignerInviteEmail({ signerName: s.name, senderEmail: req.senderEmail, signUrl, documentName: doc.originalFilename, expiresAt: req.expiresAt }) });
+      const sent = await sendEmail({ to: s.email, replyTo: req.senderEmail, subject: `Du har et dokument til signering: ${doc.originalFilename}`, react: SignerInviteEmail({ signerName: s.name, senderEmail: req.senderEmail, signUrl, documentName: doc.originalFilename, expiresAt: req.expiresAt }) });
       // One refused invite must not stop the other invites, and must not be
       // recorded as sent. The status endpoint reads these events.
       if (sent.ok) await logAudit({ signingRequestId: req.id, signerId: s.id, eventType: "email_sent", payload: { to: s.email, provider_id: sent.id } });

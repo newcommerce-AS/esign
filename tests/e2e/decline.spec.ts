@@ -1,5 +1,5 @@
 import { test, expect, request } from "@playwright/test";
-import { getSignTokensForRequest, confirmTokenFromUrl } from "./helpers";
+import { getSignTokensForRequest, getConfirmTokenForRequest } from "./helpers";
 
 test("decline cancels the request and invalidates other signers' tokens", async ({ baseURL }) => {
   const api = await request.newContext({ baseURL });
@@ -11,7 +11,7 @@ test("decline cancels the request and invalidates other signers' tokens", async 
     },
   });
   const body = await create.json();
-  await api.post(`/api/v1/confirm/${confirmTokenFromUrl(body.confirm_url)}`);
+  await api.post(`/api/v1/confirm/${await getConfirmTokenForRequest(body.id)}`);
   const tokens = await getSignTokensForRequest(body.id);
   const decline = await api.post(`/api/v1/sign/${tokens[0].signToken}/decline`, { data: { reason: "ikke enig" } });
   expect(decline.ok()).toBeTruthy();

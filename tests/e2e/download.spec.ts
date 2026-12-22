@@ -1,9 +1,9 @@
 import { test, expect, request } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
-import { getSignTokensForRequest, confirmTokenFromUrl } from "./helpers";
+import { getSignTokensForRequest, getConfirmTokenForRequest } from "./helpers";
 
 // Oppretter et oppdrag og aktiverer det via den eksplisitte confirm-POST-en.
-// (En ren GET på confirm_url muterer ikke lenger — den viser bare forhåndsvisning.)
+// (En ren GET på bekreftelseslenken muterer ikke lenger — den viser bare forhåndsvisning.)
 async function createAndConfirm(api: APIRequestContext) {
   const create = await api.post("/api/v1/signing-requests", {
     data: {
@@ -14,7 +14,7 @@ async function createAndConfirm(api: APIRequestContext) {
   });
   expect(create.ok()).toBeTruthy();
   const body = await create.json();
-  const confirm = await api.post(`/api/v1/confirm/${confirmTokenFromUrl(body.confirm_url)}`);
+  const confirm = await api.post(`/api/v1/confirm/${await getConfirmTokenForRequest(body.id)}`);
   expect(confirm.ok()).toBeTruthy();
   return body;
 }

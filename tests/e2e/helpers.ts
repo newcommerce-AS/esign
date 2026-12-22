@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { db } from "../../lib/db/client";
 import { signingRequests, signers } from "../../lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -11,9 +13,14 @@ export async function getSignTokensForRequest(id: string) {
   return rows.map((r) => ({ id: r.id, signToken: r.signToken, email: r.email, name: r.name }));
 }
 
-// Extract the confirm token from a confirm_url (= ${base}/confirm/<token>) so tests
-// can build a relative API path that always hits the test server, regardless of
-// the server's configured APP_BASE_URL.
-export function confirmTokenFromUrl(confirmUrl: string): string {
-  return new URL(confirmUrl).pathname.split("/").filter(Boolean).pop()!;
+// The confirm link is only in the mail to the sender. A server without
+// RESEND_API_KEY writes its mails to .dev-mail, so read the token there. This
+// needs no database access. Use a sender address that no other test uses.
+export function confirmTokenFromDevMail(senderEmail: string): string {
+  const dir = path.join(process.cwd(), ".dev-mail");
+  const safeTo = senderEmail.replace(/[^a-z0-9@._-]/gi, "_");
+  const file = readdirSync(dir).filter((f) => f.endsWith(`-${safeTo}.html`)).sort().pop();
+  const token = file && readFileSync(path.join(dir, file), "utf8").match(/\/confirm\/([\w-]+)/)?.[1];
+  if (!token) throw new Error(`no confirm mail for ${senderEmail} in ${dir}`);
+  return token;
 }
