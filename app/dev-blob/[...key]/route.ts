@@ -1,22 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readFileSync, existsSync } from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
+import { devBlobPath } from "@/lib/storage/dev-blob-path";
 
 export const runtime = "nodejs";
 
+// Local development only: serves the files that lib/storage/blob.ts writes when no blob store is configured.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ key: string[] }> }
 ) {
   const { key } = await params;
-  // Each segment arrives already URL-decoded by Next.js
-  const filePath = path.join(process.cwd(), ".dev-blobs", ...key);
-  if (!existsSync(filePath)) {
-    return new NextResponse("not found", { status: 404 });
-  }
-  const body = readFileSync(filePath);
-  let contentType = "application/pdf";
-  const ctFile = filePath + ".content-type";
-  if (existsSync(ctFile)) contentType = readFileSync(ctFile, "utf8");
-  return new NextResponse(body, { headers: { "content-type": contentType } });
+  const filePath = devBlobPath(key);
+  if (!filePath) return new NextResponse("not found", { status: 404 });
+  const ctFile = devBlobPath([...key.slice(0, -1), key[key.length - 1] + ".content-type"]);
+  const contentType = ctFile ? readFileSync(ctFile, "utf8") : "application/pdf";
+  return new NextResponse(readFileSync(filePath), { headers: { "content-type": contentType } });
 }
